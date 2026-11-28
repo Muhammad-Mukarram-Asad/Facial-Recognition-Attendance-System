@@ -51,12 +51,22 @@ export function Sidebar({ variant = "rail", onNavigate }: SidebarProps) {
           display: "flex",
           alignItems: "center",
           gap: 10,
-          padding: "4px 4px 20px",
+          // In the drawer, reserve room for the absolutely-positioned close
+          // button (36px wide, 12px from the edge) so the brand never runs under it.
+          padding: variant === "drawer" ? "4px 44px 20px 4px" : "4px 4px 20px",
         }}
       >
-        <Logo height={32} />
+        <Logo height={variant === "drawer" ? 28 : 32} />
         <span
-          style={{ fontSize: 12, fontWeight: 600, letterSpacing: "-0.02em" }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: variant === "drawer" ? 11 : 12,
+            fontWeight: 600,
+            letterSpacing: "-0.02em",
+            lineHeight: 1.25,
+            overflowWrap: "anywhere",
+          }}
         >
           {APP_CONFIG.brandName}
         </span>
