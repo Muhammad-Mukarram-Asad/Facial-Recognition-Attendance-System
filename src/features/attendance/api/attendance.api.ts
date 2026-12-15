@@ -2,8 +2,10 @@ import { apiClient, getValidated } from "@/shared/api/client";
 
 import {
   attendanceRegisterSchema,
+  employeeActivitySchema,
   type AttendanceRegister,
   type AttendanceStatus,
+  type EmployeeActivity,
 } from "../types";
 
 /** Query for GET /api/v1/attendance/attendance-full. Omitted filters are not sent. */
@@ -13,7 +15,30 @@ export type AttendanceRegisterQuery = {
   is_late?: boolean;
 };
 
+/** Query for GET /api/v1/attendance/activity/{employee_id}. Omitted filters are not sent. */
+export type EmployeeActivityQuery = {
+  timestamp_from?: string;
+  timestamp_to?: string;
+  event_type?: "entry" | "exit";
+  location?: string;
+};
+
 export const attendanceApi = {
+  /**
+   * GET /api/v1/attendance/activity/{employee_id}
+   * Every entry and exit for one employee from attendance_events, oldest
+   * first. Strangers are not included. Unknown or deleted ids return 404.
+   */
+  activity: (employeeId: number, query: EmployeeActivityQuery = {}): Promise<EmployeeActivity> => {
+    const params: Record<string, string> = {};
+    for (const [key, value] of Object.entries(query)) {
+      if (value) params[key] = value;
+    }
+    return getValidated(`/attendance/activity/${employeeId}`, employeeActivitySchema, { params }).then(
+      (response) => response.data,
+    );
+  },
+
   /**
    * GET /api/v1/attendance/attendance-full
    * Status, lateness, and early departure combine with AND.

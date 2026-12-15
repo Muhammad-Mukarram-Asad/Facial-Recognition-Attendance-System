@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useSession } from '@/features/auth/hooks/useSession';
+import { VipSoundToggle } from '@/features/dashboard/components/VipSoundToggle';
 import { PAGE_META, ROUTES } from '@/shared/config/routes';
 import { useClock } from '@/shared/hooks/useClock';
 import { useIsDesktop } from '@/shared/hooks/useMediaQuery';
@@ -20,6 +21,10 @@ function metaFor(pathname: string): { crumb: string; title: string; backHref?: s
   // Profile detail routes carry an employee id segment, and step back to the list.
   if (pathname.startsWith(`${ROUTES.profile}/`)) {
     return { crumb: PAGE_META[ROUTES.profile].crumb, title: 'Employee details', backHref: ROUTES.profile };
+  }
+  // Activity log routes carry an employee id segment, and step back to the register.
+  if (pathname.startsWith(`${ROUTES.attendance}/`)) {
+    return { crumb: PAGE_META[ROUTES.attendance].crumb, title: 'Employee activity', backHref: ROUTES.attendance };
   }
   return PAGE_META[ROUTES.dashboard];
 }
@@ -74,7 +79,7 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
 
       {backHref && (
         // In-app back: always the parent list, so it works even when the page was opened directly.
-        <Link href={backHref} aria-label="Back to employees" title="Back to employees" style={iconButtonStyle}>
+        <Link href={backHref} aria-label="Go back" title="Go back" style={iconButtonStyle}>
           <Icon name="arrow-left" size={20} />
         </Link>
       )}
@@ -130,6 +135,8 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
           </span>
         </div>
       )}
+
+      <VipSoundToggle style={iconButtonStyle} />
 
       <button
         type="button"

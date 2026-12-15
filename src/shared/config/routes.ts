@@ -5,6 +5,9 @@ export const ROUTES = {
   signIn: "/sign-in",
   dashboard: "/dashboard",
   attendance: "/attendance-records",
+  /** Gate activity log of one employee; `day` is yyyy-mm-dd. */
+  activityFor: (id: number | string, day?: string) =>
+    `/attendance-records/${id}${day ? `?day=${encodeURIComponent(day)}` : ""}`,
   employees: "/employees",
   profile: "/employee-profile",
   profileFor: (id: string) => `/employee-profile/${id}`,

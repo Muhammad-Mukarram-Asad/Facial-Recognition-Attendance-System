@@ -1,7 +1,7 @@
 import { Icon } from "@/shared/ui";
 
-/** Shown on a blacklisted employee's record with the stored HR note. */
-export function BlacklistNotice({ reason }: { reason: string }) {
+/** Shown on a blacklisted employee's record with the stored HR note. `inactive` when is_active is false too. */
+export function BlacklistNotice({ reason, inactive = false }: { reason: string; inactive?: boolean }) {
   return (
     <div
       role="note"
@@ -33,7 +33,7 @@ export function BlacklistNotice({ reason }: { reason: string }) {
       </span>
       <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
         <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--priority-high)" }}>
-          This employee is blacklisted
+          {inactive ? "This employee is blacklisted and inactive" : "This employee is blacklisted"}
         </span>
         <span
           style={{

@@ -17,6 +17,8 @@ export const queryKeys = {
       isEarlyDeparture?: boolean,
     ) =>
       ["attendance", "register", timestamp, status ?? null, Boolean(isLate), Boolean(isEarlyDeparture)] as const,
+    activity: (employeeId: number, from: string | null, to: string | null) =>
+      ["attendance", "activity", employeeId, from, to] as const,
   },
   liveAttendance: {
     today: () => ["live-attendance", "today"] as const,

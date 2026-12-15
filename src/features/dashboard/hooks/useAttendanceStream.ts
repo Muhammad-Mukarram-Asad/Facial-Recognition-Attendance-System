@@ -9,7 +9,9 @@ import { queryKeys } from '@/shared/api/query-keys';
 import { getAuthToken } from '@/shared/lib/auth-token';
 
 import { ATTENDANCE_STREAM_URL, parseStreamEvent } from '../api/attendance-stream.api';
-import type { AttendanceStreamEvent } from '../types';
+import { isVipEvent } from '../components/EmployeeStatusBadge';
+import { notifyVipEvent } from '../components/VipEventToast';
+import { streamEventKey, type AttendanceStreamEvent } from '../types';
 import { liveAttendanceEventsQuery, mergeAttendanceEvents } from './useLiveAttendanceEvents';
 
 /** Wait this long before reconnecting after the stream drops or errors. */
@@ -82,9 +84,20 @@ export function useAttendanceStream({ enabled = true }: { enabled?: boolean } = 
         // Exact key (not setQueriesData): creates the entry if nothing has
         // read it yet, e.g. signed in straight onto the employees page.
         // Strangers share employee_id 0 and are not collapsed into one row.
-        queryClient.setQueryData(liveAttendanceEventsQuery.queryKey, (existing = []) =>
+        const before = queryClient.getQueryData(liveAttendanceEventsQuery.queryKey) ?? [];
+        const after = queryClient.setQueryData(liveAttendanceEventsQuery.queryKey, (existing = []) =>
           mergeAttendanceEvents(existing, [incoming]),
         );
+
+        // VIP in/out popup, once per gate event: a frame already in the feed
+        // (a redelivery) or outside the 24h window is not announced again.
+        if (isVipEvent(incoming.employee_status)) {
+          const key = streamEventKey(incoming);
+          const isNew =
+            !before.some((event) => streamEventKey(event) === key) &&
+            (after ?? []).some((event) => streamEventKey(event) === key);
+          if (isNew) notifyVipEvent(incoming);
+        }
 
       };
 

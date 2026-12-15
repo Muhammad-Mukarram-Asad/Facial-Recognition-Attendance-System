@@ -507,6 +507,28 @@ input::-webkit-calendar-picker-indicator {
   background: var(--surface-sunken);
 }
 
+/* Inactive or blacklisted employee: greyed out. */
+.ft-directory-row--muted {
+  background: var(--surface-sunken);
+}
+.ft-directory-row--muted > * {
+  opacity: 0.55;
+}
+.ft-directory-row--muted:hover > *,
+.ft-directory-row--muted:focus-visible > * {
+  opacity: 0.8;
+}
+
+/* Blacklisted and inactive: red row. */
+.ft-directory-row--danger {
+  background: var(--priority-high-bg);
+  box-shadow: inset 3px 0 0 var(--priority-high);
+}
+.ft-directory-row--danger:hover,
+.ft-directory-row--danger:focus-visible {
+  background: color-mix(in srgb, var(--priority-high) 22%, var(--surface-card));
+}
+
 /* Logo on a light surface: dark lettering in the light theme, white in the dark theme. */
 .ft-logo {
   display: block;

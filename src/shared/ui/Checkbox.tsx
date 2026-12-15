@@ -1,8 +1,9 @@
 'use client';
 
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
-export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+/** Includes `ref`, which React 19 passes through as a regular prop. */
+export interface CheckboxProps extends Omit<ComponentProps<'input'>, 'type'> {
   children?: ReactNode;
   align?: 'center' | 'start';
 }

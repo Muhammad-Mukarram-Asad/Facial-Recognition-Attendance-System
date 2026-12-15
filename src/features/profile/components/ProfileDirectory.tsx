@@ -1,22 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useCan } from "@/features/auth/hooks/usePermission";
 import { useDepartments } from "@/features/departments/hooks/useDepartments";
 import { useDesignations } from "@/features/designations/hooks/useDesignations";
 import { employeePhotoUrl } from "@/features/employees/api/employees.api";
 import { useAllEmployees } from "@/features/employees/hooks/useEmployees";
-import type { Employee, EmployeeStatusSlug } from "@/features/employees/types";
+import { EmploymentStatusBadge } from "@/features/employees/components/EmploymentStatusBadge";
+import { rowToneOf, type EmployeeRowTone } from "@/features/employees/lib/employmentStatus";
+import type { Employee } from "@/features/employees/types";
 import { PERMISSIONS } from "@/shared/config/permissions";
 import { ROUTES } from "@/shared/config/routes";
 import { useIsDesktop } from "@/shared/hooks/useMediaQuery";
 import { orDash } from "@/shared/lib/format";
-import type { Tone } from "@/shared/types";
 import {
   Avatar,
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -34,7 +34,6 @@ import {
   catalogOptions,
   matchesDirectoryFilters,
   sortEmployees,
-  statusOf,
   type DirectoryFacets,
   type DirectorySort,
   type DirectoryStatus,
@@ -47,20 +46,6 @@ const MAX_PAGE_BUTTONS = 5;
 const GRID =
   "minmax(200px,1.6fr) 96px 96px 140px minmax(130px,1fr) minmax(130px,1fr) 116px 104px 18px";
 const TABLE_MIN_WIDTH = 1120;
-
-const STATUS_LABELS: Record<EmployeeStatusSlug, string> = {
-  active: "Active",
-  inactive: "Inactive",
-  blacklisted: "Blacklisted",
-  vip: "VIP",
-};
-
-const STATUS_TONES: Record<EmployeeStatusSlug, Tone> = {
-  active: "success",
-  inactive: "neutral",
-  blacklisted: "high",
-  vip: "brand",
-};
 
 /** Department and designation names, from the catalogs when the record only has ids. */
 interface DirectoryRow {
@@ -289,13 +274,24 @@ export function ProfileDirectory() {
   );
 }
 
+/** Inactive or blacklisted rows are greyed out; both at once is a red row. */
+function rowClassName(tone: EmployeeRowTone): string {
+  return tone === "normal" ? "ft-directory-row" : `ft-directory-row ft-directory-row--${tone}`;
+}
+
+function cardToneStyle(tone: EmployeeRowTone): CSSProperties | undefined {
+  if (tone === "muted") return { background: "var(--surface-sunken)", opacity: 0.6 };
+  if (tone === "danger") {
+    return {
+      background: "var(--priority-high-bg)",
+      boxShadow: "inset 0 0 0 1.5px color-mix(in srgb, var(--priority-high) 45%, transparent)",
+    };
+  }
+  return undefined;
+}
+
 function StatusBadge({ employee }: { employee: Employee }) {
-  const slug = statusOf(employee);
-  return (
-    <Badge tone={slug ? STATUS_TONES[slug] : "neutral"} dot>
-      {slug ? STATUS_LABELS[slug] : orDash(employee.employmentStatus)}
-    </Badge>
-  );
+  return <EmploymentStatusBadge status={employee.employmentStatus} isActive={employee.isActive} />;
 }
 
 function DirectoryTable({ rows }: { rows: DirectoryRow[] }) {
@@ -332,7 +328,7 @@ function DirectoryTable({ rows }: { rows: DirectoryRow[] }) {
             key={employee.id}
             href={ROUTES.profileFor(employee.id)}
             prefetch={false}
-            className="ft-directory-row"
+            className={rowClassName(rowToneOf(employee.employmentStatus, employee.isActive))}
             style={{
               display: "grid",
               gridTemplateColumns: GRID,
@@ -388,7 +384,10 @@ function DirectoryCards({ rows }: { rows: DirectoryRow[] }) {
           prefetch={false}
           style={{ color: "inherit", textDecoration: "none", cursor: "pointer" }}
         >
-          <Card padding="14px 16px" style={{ gap: 10 }}>
+          <Card
+            padding="14px 16px"
+            style={{ gap: 10, ...cardToneStyle(rowToneOf(employee.employmentStatus, employee.isActive)) }}
+          >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <EmployeePhoto name={employee.name} photoPath={employee.photoPath} size={44} />
               <div style={{ flex: 1, minWidth: 0 }}>

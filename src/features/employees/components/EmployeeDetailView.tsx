@@ -10,7 +10,9 @@ import { Button, Card, EmptyState } from "@/shared/ui";
 import { employeePhotoUrl } from "../api/employees.api";
 import { toEmployeeStatusSlug } from "../types";
 import { useEmployeeDetail } from "../hooks/useEmployees";
+import { isInactiveOnly } from "../lib/employmentStatus";
 import { BlacklistNotice } from "./BlacklistNotice";
+import { InactiveNotice } from "./InactiveNotice";
 import { EmployeeDetailLoading } from "./EmployeeDetailLoading";
 import { EmployeeForm } from "./EmployeeForm";
 import { FaceEnrollmentCard } from "./FaceEnrollmentCard";
@@ -55,11 +57,14 @@ export function EmployeeDetailView({ id }: { id: string }) {
 
   const blacklisted =
     toEmployeeStatusSlug(employee.employmentStatus) === "blacklisted";
+  const inactiveOnly = isInactiveOnly(employee.employmentStatus, employee.isActive);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {blacklisted ? (
-        <BlacklistNotice reason={employee.blacklistReason} />
+        <BlacklistNotice reason={employee.blacklistReason} inactive={!employee.isActive} />
+      ) : inactiveOnly ? (
+        <InactiveNotice />
       ) : null}
       <div
         style={{

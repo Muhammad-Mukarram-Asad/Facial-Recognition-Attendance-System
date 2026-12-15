@@ -1,6 +1,9 @@
 'use client';
 
+import { useEffect } from 'react';
+
 import { useAttendanceStream } from '../hooks/useAttendanceStream';
+import { installVipSoundUnlock } from '../lib/vipSound';
 
 /**
  * Opens the session-wide attendance stream. Mounted once in the console
@@ -9,5 +12,7 @@ import { useAttendanceStream } from '../hooks/useAttendanceStream';
  */
 export function AttendanceStreamConnection() {
   useAttendanceStream();
+  // Browsers block sound until a user gesture; unlock the VIP chime on the first one.
+  useEffect(() => installVipSoundUnlock(), []);
   return null;
 }

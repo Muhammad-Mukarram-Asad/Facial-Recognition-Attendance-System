@@ -1,3 +1,4 @@
+import { displayStatusOf } from "@/features/employees/lib/employmentStatus";
 import { toEmployeeStatusSlug, type Employee, type EmployeeStatusSlug } from "@/features/employees/types";
 
 export const DIRECTORY_STATUS_TABS = [
@@ -33,12 +34,23 @@ export function statusOf(employee: Employee): EmployeeStatusSlug | null {
   return toEmployeeStatusSlug(employee.employmentStatus);
 }
 
+/**
+ * Tabs follow the displayed status: is_active=false counts as Inactive, and
+ * a blacklisted employee with is_active=false shows under both Blacklisted
+ * and Inactive.
+ */
+function matchesStatusTab(employee: Employee, status: Exclude<DirectoryStatus, "all">): boolean {
+  const display = displayStatusOf(employee.employmentStatus, employee.isActive);
+  if (display === "blacklisted-inactive") return status === "blacklisted" || status === "inactive";
+  return display === status;
+}
+
 export function matchesDirectoryFilters(
   employee: Employee,
   status: DirectoryStatus,
   facets: DirectoryFacets,
 ): boolean {
-  if (status !== "all" && statusOf(employee) !== status) return false;
+  if (status !== "all" && !matchesStatusTab(employee, status)) return false;
   if (facets.departmentId && String(employee.departmentId ?? "") !== facets.departmentId) return false;
   if (facets.designationId && String(employee.designationId ?? "") !== facets.designationId) return false;
   return true;

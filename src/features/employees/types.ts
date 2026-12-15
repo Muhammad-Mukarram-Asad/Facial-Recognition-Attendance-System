@@ -63,6 +63,8 @@ export const employeeSchema = z.object({
   shiftStart: z.string(),
   shiftEnd: z.string(),
   employmentStatus: z.string(),
+  /** `is_active` from the API. A blacklisted employee can also be inactive. */
+  isActive: z.boolean(),
   /** HR note stored when the employee was blacklisted; "" when none. */
   blacklistReason: z.string(),
   phone: z.string(),
@@ -249,6 +251,8 @@ export function toEmployee(record: RealEmployeeRecord): Employee {
     shiftEnd: clockTime(record.shift_end_time),
     employmentStatus:
       record.employment_status ?? (record.is_active ? "active" : "inactive"),
+    // Missing means the backend didn't say; only an explicit false is inactive.
+    isActive: record.is_active !== false,
     blacklistReason: record.blacklist_reason?.trim() ?? "",
     phone: record.phone ?? "",
     cnic: record.id_card_no ?? "",
