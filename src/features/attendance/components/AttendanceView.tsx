@@ -33,6 +33,7 @@ import {
   type RegisterSort,
 } from "../lib/registerView";
 import { AttendanceToolbar } from "./AttendanceToolbar";
+import { LinkPendingIcon } from "./LinkPendingIcon";
 import {
   AttendanceStatus,
   codesFromAttendanceId,
@@ -672,16 +673,20 @@ function RecordTable({
                 prefetch={false}
                 title={`View ${record.name}'s in/out history`}
                 style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  minWidth: 0,
                   fontSize: 14,
                   fontWeight: 600,
                   color: "var(--text-strong)",
                   textDecoration: "none",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
                 }}
               >
-                {record.name}
+                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {record.name}
+                </span>
+                <LinkPendingIcon size={14} />
               </Link>
             </span>
             <Cell mono>{record.employee_id}</Cell>
@@ -800,7 +805,7 @@ function RecordCards({
               textDecoration: "none",
             }}
           >
-            <Icon name="history" size={15} />
+            <LinkPendingIcon icon="history" size={15} />
             View in/out history
           </Link>
         </Card>
@@ -884,7 +889,7 @@ function ActivityLink({ employeeId, name, day }: { employeeId: number; name: str
         border: "1px solid var(--border-subtle)",
       }}
     >
-      <Icon name="history" size={16} />
+      <LinkPendingIcon icon="history" size={16} />
     </Link>
   );
 }

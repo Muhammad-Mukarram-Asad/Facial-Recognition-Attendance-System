@@ -98,6 +98,12 @@ export const employeeActivitySchema = z.object({
       .nullable()
       .optional()
       .transform((value) => value?.trim().toLowerCase() || null),
+    /** MinIO key of the enrollment photo, e.g. employees/A-00056/photo.jpg. */
+    photo_path: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((value) => value?.trim() || null),
     timestamp_from: z.string().nullable().optional(),
     timestamp_to: z.string().nullable().optional(),
     total: z.number(),

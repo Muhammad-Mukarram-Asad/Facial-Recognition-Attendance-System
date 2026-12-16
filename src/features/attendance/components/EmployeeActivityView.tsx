@@ -10,6 +10,7 @@ import {
   type EmployeePhotoPreview,
 } from "@/features/dashboard/components/EmployeePhotoModal";
 import { gateLabel } from "@/features/dashboard/lib/event-label";
+import { employeePhotoUrl } from "@/features/employees/api/employees.api";
 import { EmploymentStatusBadge } from "@/features/employees/components/EmploymentStatusBadge";
 import { ROUTES } from "@/shared/config/routes";
 import { formatDate } from "@/shared/lib/format";
@@ -120,7 +121,7 @@ export function EmployeeActivityView({
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Card padding="16px 18px" style={{ gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <Avatar name={name} size={48} />
+          <EmployeePhoto name={name} photoPath={activity.data?.photo_path ?? null} size={48} />
           <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
             <h2
               style={{
@@ -386,5 +387,23 @@ function CapturePhoto({
         style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover", display: "block" }}
       />
     </button>
+  );
+}
+
+/** Enrollment photo from `photo_path`. Initials when there's none, or the file fails to load. */
+function EmployeePhoto({ name, photoPath, size }: { name: string; photoPath: string | null; size: number }) {
+  const [failedPath, setFailedPath] = useState<string | null>(null);
+  const src = employeePhotoUrl(photoPath);
+  if (!src || failedPath === photoPath) return <Avatar name={name} size={size} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      onError={() => setFailedPath(photoPath)}
+      style={{ width: size, height: size, flex: "none", borderRadius: 14, objectFit: "cover", display: "block" }}
+    />
   );
 }

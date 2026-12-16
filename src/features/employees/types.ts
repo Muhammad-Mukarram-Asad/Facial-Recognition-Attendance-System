@@ -171,7 +171,8 @@ export interface EmployeeWritePayload {
 /**
  * The backend's employee record. GET /employees/full sends the lean shape:
  *   { id, full_name, employee_code, attendance_code, id_card_no,
- *     department, designation, shift: "08:00-17:00", employment_status }
+ *     department, designation, shift: "08:00-17:00", employment_status,
+ *     photo_path }
  * Detail / list / write responses send the long shape (ids, *_name,
  * shift_*_time, is_active, ...). Every non-core field is optional so one
  * mapper (toEmployee) handles both.
@@ -202,7 +203,7 @@ export interface RealEmployeeRecord {
   employment_status?: string | null;
   blacklist_reason?: string | null;
   is_active?: boolean;
-  /** Not in the lean /full shape; kept for the records that still send it. */
+  /** MinIO key of the enrollment photo. Sent by /full, detail, and list. */
   photo_path?: string | null;
   has_face_embedding?: boolean;
   created_at?: string;

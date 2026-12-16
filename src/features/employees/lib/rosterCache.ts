@@ -6,10 +6,10 @@ import type { EmployeeList } from "../types";
  * the background. Tied to the signed-in user and wiped on sign-out.
  *
  * Bump ROSTER_CACHE_VERSION whenever the Employee shape changes (e.g. the
- * backend trims /full), so old copies are ignored instead of misread.
+ * backend trims /full, or adds photo_path), so old copies are ignored instead of misread.
  */
 const ROSTER_CACHE_KEY = "ft-employee-roster";
-const ROSTER_CACHE_VERSION = 2;
+const ROSTER_CACHE_VERSION = 3;
 /** Older copies are dropped rather than shown. */
 const ROSTER_CACHE_MAX_AGE_MS = 12 * 60 * 60_000;
 
