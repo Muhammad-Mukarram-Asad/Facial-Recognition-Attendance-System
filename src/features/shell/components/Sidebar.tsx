@@ -7,14 +7,18 @@ import { usePathname } from "next/navigation";
 import { AccountProfileModal } from "@/features/account/components/AccountProfileModal";
 import { useSession, useSignOut } from "@/features/auth/hooks/useSession";
 import { formatRoleName } from "@/features/auth/lib/role-label";
+import { usePrefetchEmployeeDirectory } from "@/features/employees/hooks/useEmployees";
 import { APP_CONFIG } from "@/shared/config/app";
 import { hasPermission } from "@/shared/config/permissions";
-import { NAV_ITEMS } from "@/shared/config/routes";
+import { NAV_ITEMS, ROUTES } from "@/shared/config/routes";
 import { initials } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui";
 import { Logo } from "@/shared/ui/Logo";
 
 import { NavPendingHint } from "./NavPendingHint";
+
+/** Screens built on the full employee roster; their links warm it up early. */
+const ROSTER_ROUTES = new Set<string>([ROUTES.profile]);
 
 export interface SidebarProps {
   /** Mobile drawer fills its container; the desktop rail is a rounded card. */
@@ -28,6 +32,7 @@ export function Sidebar({ variant = "rail", onNavigate }: SidebarProps) {
   const signOut = useSignOut();
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileHot, setProfileHot] = useState(false);
+  const prefetchRoster = usePrefetchEmployeeDirectory();
 
   return (
     <nav
@@ -86,11 +91,15 @@ export function Sidebar({ variant = "rail", onNavigate }: SidebarProps) {
         ).map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const warmRoster = ROSTER_ROUTES.has(item.href) ? prefetchRoster : undefined;
           return (
             <Link
               key={item.id}
               href={item.href}
               onClick={onNavigate}
+              onMouseEnter={warmRoster}
+              onFocus={warmRoster}
+              onTouchStart={warmRoster}
               aria-current={active ? "page" : undefined}
               style={{
                 display: "flex",

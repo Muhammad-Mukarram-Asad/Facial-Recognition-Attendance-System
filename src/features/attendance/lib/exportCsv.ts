@@ -11,7 +11,9 @@ const CSV_COLUMNS = [
   "check_in",
   "check_out",
   "hours",
+  /** Daily status (present / absent / ...). */
   "status",
+  /** Workforce status (active / inactive / vip / blacklisted). */
   "employee_status",
   "is_late",
   "is_early_departure",
@@ -20,7 +22,7 @@ const CSV_COLUMNS = [
 
 /**
  * Downloads attendance-full rows as a CSV file, with the employee and
- * attendance codes from the roster added after employee_id. The UTF-8 BOM makes Excel
+ * attendance codes (split from attendance_id) added after employee_id. The UTF-8 BOM makes Excel
  * read non-ASCII names correctly when the file is opened there; Excel can
  * then save it as .xlsx. null becomes an empty cell.
  */
@@ -29,7 +31,7 @@ export function downloadAttendanceCsv(
   filename: string,
   codesFor: (record: AttendanceRecord) => EmployeeCodes,
 ) {
-  // Roster codes go right after employee_id; the rest is attendance-full as-is.
+  // Codes go right after employee_id; the rest is attendance-full as-is.
   const [idColumn, ...restColumns] = CSV_COLUMNS;
   const csv = Papa.unparse(
     {

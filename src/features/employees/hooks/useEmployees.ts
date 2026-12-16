@@ -1,10 +1,18 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { queryKeys } from "@/shared/api/query-keys";
+import { useAppSelector } from "@/shared/store/hooks";
 
 import { employeesApi } from "../api/employees.api";
+import { readRosterCache, writeRosterCache } from "../lib/rosterCache";
 import type {
   EmployeeQuery,
   EmployeeStatusSlug,
@@ -18,20 +26,60 @@ export function useEmployees(query: EmployeeQuery = {}) {
   });
 }
 
+/** A roster fetched this recently is reused as-is (e.g. right after a hover prefetch). */
+const DIRECTORY_FRESH_MS = 30_000;
+
 /**
- * Full roster for the employees screen. Search filters a copy of `items`
- * and does not refetch. Opening the screen again loads the latest list.
- * Create, update, status changes, and delete also invalidate this cache.
+ * Shared by useAllEmployees and the sidebar prefetch so both read and fill
+ * the same cache entry. The active roster (not includeDeleted) is also kept
+ * in localStorage per user: it is shown at once on a reload while
+ * GET /employees/full refreshes it in the background.
  */
-export function useAllEmployees(includeDeleted = false) {
-  return useQuery({
+function employeeDirectoryQuery(
+  includeDeleted: boolean,
+  userId: number | undefined,
+) {
+  const persist = !includeDeleted && userId != null;
+  return queryOptions({
     queryKey: queryKeys.employees.directory(includeDeleted),
-    queryFn: () => employeesApi.listAll(includeDeleted),
-    staleTime: Infinity,
-    refetchOnMount: "always",
+    queryFn: async () => {
+      const list = await employeesApi.listAll(includeDeleted);
+      if (persist) writeRosterCache(userId, list);
+      return list;
+    },
+    initialData: persist ? () => readRosterCache(userId)?.data : undefined,
+    initialDataUpdatedAt: persist
+      ? () => readRosterCache(userId)?.savedAt
+      : undefined,
+    staleTime: DIRECTORY_FRESH_MS,
+    gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+}
+
+/**
+ * Full roster for the employees screen. Search, filters, sorting, and
+ * paging run on a copy of `items` and never refetch. Opening a screen
+ * shows the cached list at once and reloads it in the background unless
+ * it was fetched in the last 30 seconds. Create, update, status changes,
+ * and delete invalidate this cache.
+ */
+export function useAllEmployees(includeDeleted = false) {
+  const userId = useAppSelector((state) => state.auth.user?.id);
+  return useQuery(employeeDirectoryQuery(includeDeleted, userId));
+}
+
+/**
+ * Starts loading the roster before its screen opens (sidebar hover, focus,
+ * or touch). Does nothing while the cached copy is still fresh.
+ */
+export function usePrefetchEmployeeDirectory() {
+  const queryClient = useQueryClient();
+  const userId = useAppSelector((state) => state.auth.user?.id);
+  return useCallback(() => {
+    void queryClient.query(employeeDirectoryQuery(false, userId));
+  }, [queryClient, userId]);
 }
 
 export function useRecentEmployees(limit = 5) {

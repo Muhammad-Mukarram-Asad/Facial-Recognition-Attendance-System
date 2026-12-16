@@ -1,3 +1,4 @@
+import { clearRosterCache } from '@/features/employees/lib/rosterCache';
 import { AUTH_SESSION_TTL_MS, clearAuthToken, getAuthToken } from '@/shared/lib/auth-token';
 
 import { authUserSchema, type AuthUser } from '../types';
@@ -74,4 +75,6 @@ export function clearSavedSession(): void {
 export function endAuthSession(): void {
   clearAuthToken();
   clearSavedSession();
+  // The employee roster copy must not outlive the session that loaded it.
+  clearRosterCache();
 }

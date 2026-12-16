@@ -138,7 +138,7 @@ function toIntegerId(value: string): number | null {
 /**
  * Builds the snake_case body the real backend's create (POST) and update
  * (PUT) endpoints both accept, out of the form's validated values.
- * On update, `recordId` is the integer primary key sent as `id`.
+ * The record id goes in the update URL only, never in the body.
  * - Department and designation are optional ids; a new one is created
  *   through its own API (the "Other" popup) first.
  * - Shift start and end (24-hour HH:MM) are sent together or not at all;
@@ -152,11 +152,9 @@ function toIntegerId(value: string): number | null {
 function buildWritePayload(
   data: EmployeeInput,
   designationName: string | undefined,
-  recordId?: number,
+  isUpdate = false,
 ): EmployeeWritePayload {
-  const isUpdate = recordId !== undefined;
   return {
-    ...(recordId !== undefined ? { id: recordId } : {}),
     // Name and both codes are locked when editing, so only create sends them.
     ...(isUpdate
       ? {}
@@ -747,7 +745,7 @@ export function EmployeeForm({
             await update.mutateAsync({
               id,
               input: {
-                ...buildWritePayload(parsed.data, selectedDesignationName, id),
+                ...buildWritePayload(parsed.data, selectedDesignationName, true),
                 ...(blacklistReason !== undefined
                   ? { blacklist_reason: blacklistReason }
                   : {}),

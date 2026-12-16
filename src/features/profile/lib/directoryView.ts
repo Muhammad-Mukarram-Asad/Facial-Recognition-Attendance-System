@@ -20,13 +20,16 @@ export const DIRECTORY_SORT_OPTIONS = [
 
 export type DirectorySort = (typeof DIRECTORY_SORT_OPTIONS)[number]["value"];
 
-/** Department / designation ids as select values; "" means all. */
+/**
+ * Department / designation names as select values; "" means all. Names,
+ * not ids, because GET /employees/full only sends the names.
+ */
 export interface DirectoryFacets {
-  departmentId: string;
-  designationId: string;
+  department: string;
+  designation: string;
 }
 
-export const EMPTY_DIRECTORY_FACETS: DirectoryFacets = { departmentId: "", designationId: "" };
+export const EMPTY_DIRECTORY_FACETS: DirectoryFacets = { department: "", designation: "" };
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
@@ -45,14 +48,17 @@ function matchesStatusTab(employee: Employee, status: Exclude<DirectoryStatus, "
   return display === status;
 }
 
+const sameName = (a: string, b: string) => collator.compare(a.trim(), b.trim()) === 0;
+
+/** `department` / `designation` are the row's resolved names. */
 export function matchesDirectoryFilters(
-  employee: Employee,
+  row: { employee: Employee; department: string; designation: string },
   status: DirectoryStatus,
   facets: DirectoryFacets,
 ): boolean {
-  if (status !== "all" && !matchesStatusTab(employee, status)) return false;
-  if (facets.departmentId && String(employee.departmentId ?? "") !== facets.departmentId) return false;
-  if (facets.designationId && String(employee.designationId ?? "") !== facets.designationId) return false;
+  if (status !== "all" && !matchesStatusTab(row.employee, status)) return false;
+  if (facets.department && !sameName(row.department, facets.department)) return false;
+  if (facets.designation && !sameName(row.designation, facets.designation)) return false;
   return true;
 }
 
@@ -65,9 +71,21 @@ export function sortEmployees(employees: Employee[], sort: DirectorySort): Emplo
   return [...employees].sort((a, b) => direction * (primary(a, b) || secondary(a, b)));
 }
 
-/** Catalog items as select options, A–Z. */
-export function catalogOptions(items: readonly { id: number; name: string }[]) {
-  return [...items]
-    .sort((a, b) => collator.compare(a.name, b.name))
-    .map((item) => ({ value: String(item.id), label: item.name }));
+/**
+ * Every catalog name plus any name only seen on the roster, A–Z and
+ * de-duplicated ignoring case, as select options keyed by name.
+ */
+export function nameOptions(
+  catalog: readonly { name: string }[],
+  rosterNames: readonly string[],
+) {
+  const byKey = new Map<string, string>();
+  for (const raw of [...catalog.map((item) => item.name), ...rosterNames]) {
+    const name = raw?.trim();
+    const key = name?.toLocaleLowerCase();
+    if (name && !byKey.has(key)) byKey.set(key, name);
+  }
+  return [...byKey.values()]
+    .sort(collator.compare)
+    .map((name) => ({ value: name, label: name }));
 }

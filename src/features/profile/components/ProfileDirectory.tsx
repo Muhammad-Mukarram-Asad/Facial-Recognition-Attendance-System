@@ -31,7 +31,7 @@ import {
   DIRECTORY_SORT_OPTIONS,
   DIRECTORY_STATUS_TABS,
   EMPTY_DIRECTORY_FACETS,
-  catalogOptions,
+  nameOptions,
   matchesDirectoryFilters,
   sortEmployees,
   type DirectoryFacets,
@@ -40,7 +40,7 @@ import {
 } from "../lib/directoryView";
 import { RowNavIndicator } from "./RowNavIndicator";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 const MAX_PAGE_BUTTONS = 5;
 
 const GRID =
@@ -104,7 +104,7 @@ export function ProfileDirectory() {
   const { data, isPending, isError, refetch } = useAllEmployees();
 
   // Any search/filter/sort change restarts at page 1 (adjusted during render, not in an effect).
-  const listKey = `${search}|${status}|${facets.departmentId}|${facets.designationId}|${sort}`;
+  const listKey = `${search}|${status}|${facets.department}|${facets.designation}|${sort}`;
   const [settledListKey, setSettledListKey] = useState(listKey);
   const listChanged = listKey !== settledListKey;
   if (listChanged) {
@@ -112,17 +112,11 @@ export function ProfileDirectory() {
     setPage(1);
   }
 
-  const departmentOptions = useMemo(() => catalogOptions(departments), [departments]);
-  const designationOptions = useMemo(() => catalogOptions(designations), [designations]);
-
-  const rows = useMemo<DirectoryRow[]>(() => {
+  /** Every employee sorted, with department / designation names resolved. */
+  const allRows = useMemo<DirectoryRow[]>(() => {
     const departmentNames = new Map(departments.map((item) => [item.id, item.name]));
     const designationNames = new Map(designations.map((item) => [item.id, item.name]));
-    const query = search.trim().toLowerCase();
-    const matching = sortEmployees(
-      (data?.items ?? []).filter((employee) => matchesDirectoryFilters(employee, status, facets)),
-      sort,
-    ).map((employee) => ({
+    return sortEmployees(data?.items ?? [], sort).map((employee) => ({
       employee,
       department:
         (employee.departmentId != null ? departmentNames.get(employee.departmentId) : undefined) ??
@@ -131,8 +125,22 @@ export function ProfileDirectory() {
         employee.designation ||
         (employee.designationId != null ? (designationNames.get(employee.designationId) ?? "") : ""),
     }));
+  }, [data?.items, departments, designations, sort]);
+
+  const departmentOptions = useMemo(
+    () => nameOptions(departments, allRows.map((row) => row.department)),
+    [departments, allRows],
+  );
+  const designationOptions = useMemo(
+    () => nameOptions(designations, allRows.map((row) => row.designation)),
+    [designations, allRows],
+  );
+
+  const rows = useMemo<DirectoryRow[]>(() => {
+    const query = search.trim().toLowerCase();
+    const matching = allRows.filter((row) => matchesDirectoryFilters(row, status, facets));
     return query ? matching.filter((row) => rowMatches(row, query)) : matching;
-  }, [data?.items, departments, designations, search, status, facets, sort]);
+  }, [allRows, search, status, facets]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(listChanged ? 1 : page, pageCount);
@@ -140,7 +148,7 @@ export function ProfileDirectory() {
   const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const rangeStart = pageRows.length > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
   const rangeEnd = pageRows.length > 0 ? rangeStart + pageRows.length - 1 : 0;
-  const facetsActive = Boolean(facets.departmentId || facets.designationId);
+  const facetsActive = Boolean(facets.department || facets.designation);
   const total = data?.items.length ?? 0;
 
   return (
@@ -208,16 +216,16 @@ export function ProfileDirectory() {
             label="Department"
             allLabel="All departments"
             options={departmentOptions}
-            value={facets.departmentId}
-            onChange={(departmentId) => setFacets((prev) => ({ ...prev, departmentId }))}
+            value={facets.department}
+            onChange={(department) => setFacets((prev) => ({ ...prev, department }))}
           />
           <FilterSelect
             icon="briefcase"
             label="Designation"
             allLabel="All designations"
             options={designationOptions}
-            value={facets.designationId}
-            onChange={(designationId) => setFacets((prev) => ({ ...prev, designationId }))}
+            value={facets.designation}
+            onChange={(designation) => setFacets((prev) => ({ ...prev, designation }))}
           />
           <FilterSelect
             icon="arrow-up-down"
@@ -229,7 +237,8 @@ export function ProfileDirectory() {
         </ListToolbar>
       </Card>
 
-      {isError ? (
+      {/* A failed background refresh keeps the cached list on screen. */}
+      {isError && !data ? (
         <Card padding="28px" style={{ alignItems: "center", gap: 12 }}>
           <span style={{ fontSize: 14.5, fontWeight: 600, color: "var(--text-body)" }}>
             Could not load employees.

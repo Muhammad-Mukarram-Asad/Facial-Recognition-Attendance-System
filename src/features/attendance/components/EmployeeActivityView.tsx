@@ -10,9 +10,7 @@ import {
   type EmployeePhotoPreview,
 } from "@/features/dashboard/components/EmployeePhotoModal";
 import { gateLabel } from "@/features/dashboard/lib/event-label";
-import { employeePhotoUrl } from "@/features/employees/api/employees.api";
 import { EmploymentStatusBadge } from "@/features/employees/components/EmploymentStatusBadge";
-import { useAllEmployees } from "@/features/employees/hooks/useEmployees";
 import { ROUTES } from "@/shared/config/routes";
 import { formatDate } from "@/shared/lib/format";
 import {
@@ -68,11 +66,6 @@ export function EmployeeActivityView({
 
   const range = useMemo(() => toActivityRange(date), [date]);
   const activity = useEmployeeActivity(validId ? id : 0, range);
-  const roster = useAllEmployees();
-  const employee = useMemo(
-    () => roster.data?.items.find((item) => Number(item.id) === id) ?? null,
-    [roster.data, id],
-  );
 
   const events = useMemo(
     () => sortChronologically(activity.data?.events ?? []),
@@ -90,7 +83,7 @@ export function EmployeeActivityView({
     router.replace(ROUTES.activityFor(id, toDayParam(next)), { scroll: false });
   };
 
-  const name = activity.data?.employee_name || employee?.name || `Employee #${employeeId}`;
+  const name = activity.data?.employee_name || `Employee #${employeeId}`;
 
   if (!validId || (activity.isError && isNotFound(activity.error))) {
     return (
@@ -127,7 +120,7 @@ export function EmployeeActivityView({
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Card padding="16px 18px" style={{ gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <ProfilePhoto name={name} photoPath={employee?.photoPath ?? null} />
+          <Avatar name={name} size={48} />
           <div style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
             <h2
               style={{
@@ -147,11 +140,8 @@ export function EmployeeActivityView({
                 ID {id}
                 {activity.data?.attendance_id ? ` · ${activity.data.attendance_id}` : ""}
               </span>
-              {activity.data?.employee_status || employee ? (
-                <EmploymentStatusBadge
-                  status={activity.data?.employee_status ?? employee?.employmentStatus}
-                  isActive={employee?.isActive ?? true}
-                />
+              {activity.data?.employee_status ? (
+                <EmploymentStatusBadge status={activity.data.employee_status} isActive />
               ) : null}
             </span>
           </div>
@@ -354,24 +344,6 @@ function SummaryTile({
       </span>
       {note ? <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{note}</span> : null}
     </Card>
-  );
-}
-
-/** Enrollment photo from the roster; initials when there is none or it fails to load. */
-function ProfilePhoto({ name, photoPath }: { name: string; photoPath: string | null }) {
-  const [failedPath, setFailedPath] = useState<string | null>(null);
-  const src = employeePhotoUrl(photoPath);
-  if (!src || failedPath === photoPath) return <Avatar name={name} size={48} />;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt=""
-      width={48}
-      height={48}
-      onError={() => setFailedPath(photoPath)}
-      style={{ width: 48, height: 48, flex: "none", borderRadius: 13, objectFit: "cover", display: "block" }}
-    />
   );
 }
 

@@ -12,7 +12,6 @@ import {
 import { streamPhotoUrl } from "@/features/dashboard/api/attendance-stream.api";
 import { useDepartments } from "@/features/departments/hooks/useDepartments";
 import { useDesignations } from "@/features/designations/hooks/useDesignations";
-import { useAllEmployees } from "@/features/employees/hooks/useEmployees";
 import { ROUTES } from "@/shared/config/routes";
 import { formatDate, orDash } from "@/shared/lib/format";
 import { useIsDesktop } from "@/shared/hooks/useMediaQuery";
@@ -36,10 +35,10 @@ import {
 import { AttendanceToolbar } from "./AttendanceToolbar";
 import {
   AttendanceStatus,
+  codesFromAttendanceId,
   startOfToday,
   toDayParam,
   toRegisterTimestamp,
-  NO_CODES,
   type AttendanceRecord,
   type EmployeeCodes,
   type AttendanceRegister,
@@ -50,25 +49,29 @@ const PAGE_WINDOW = 5;
 
 /**
  * Status chips on the attendance register. Present and absent are the daily
- * `status` the API filters on. Blacklisted is the workforce employee_status,
- * which the API can't filter, so it's applied to the full day's rows here.
+ * `status` the API filters on. Inactive, VIP and blacklisted can come back
+ * in `status` or in the workforce `employee_status`; the API can't filter
+ * them, so they're applied to the full day's rows here.
  */
-const FILTER_STATUSES = ["present", "absent", "blacklisted"] as const;
+const FILTER_STATUSES = ["present", "absent", "inactive", "vip", "blacklisted"] as const;
+type RecordStatus = (typeof FILTER_STATUSES)[number];
 
-const STATUS_LABELS: Record<(typeof FILTER_STATUSES)[number], string> = {
-  present: "Present",
-  absent: "Absent",
-  blacklisted: "Blacklisted",
+const STATUS_META: Record<RecordStatus, { label: string; tone: Tone }> = {
+  present: { label: "Present", tone: "success" },
+  absent: { label: "Absent", tone: "high" },
+  inactive: { label: "Inactive", tone: "neutral" },
+  vip: { label: "VIP", tone: "brand" },
+  blacklisted: { label: "Blacklisted", tone: "high" },
 };
 
 const STATUS_FILTERS = [
   { value: "all" as const, label: "All" },
-  ...FILTER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
+  ...FILTER_STATUSES.map((value) => ({ value, label: STATUS_META[value].label })),
 ];
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
 
-/** Present and absent go out as `status`. All and blacklisted fetch every row. */
+/** Present and absent go out as `status`. Every other chip fetches every row. */
 function filterToQuery(timestamp: string, filter: StatusFilter): AttendanceRegisterQuery {
   if (filter === "present" || filter === "absent") {
     return { timestamp, status: filter satisfies AttendanceStatus };
@@ -76,24 +79,54 @@ function filterToQuery(timestamp: string, filter: StatusFilter): AttendanceRegis
   return { timestamp };
 }
 
-function isBlacklistedRecord(record: AttendanceRecord): boolean {
-  return record.employee_status?.trim().toLowerCase() === "blacklisted";
+/** Rows whose photo preview is painted as a warning. */
+const FLAGGED_STATUSES = new Set<string>(["absent", "inactive", "blacklisted"]);
+
+function normalizeStatus(value: string | null | undefined): string {
+  return value?.trim().toLowerCase() ?? "";
+}
+
+/** Inactive / VIP / blacklisted chips match the row's `status` or its `employee_status`. */
+function matchesStatusFilter(record: AttendanceRecord, filter: StatusFilter): boolean {
+  if (filter === "all" || filter === "present" || filter === "absent") return true;
+  return normalizeStatus(record.status) === filter || normalizeStatus(record.employee_status) === filter;
 }
 
 const GRID =
-  "28px minmax(180px,1.5fr) 72px 96px 96px minmax(120px,1fr) minmax(120px,1fr) 88px 88px 64px 96px 72px 110px 36px";
-const TABLE_MIN_WIDTH = 1400;
+  "28px minmax(180px,1.5fr) 72px 96px 96px minmax(120px,1fr) minmax(120px,1fr) 88px 88px 64px 104px 120px 72px 110px 36px";
+const TABLE_MIN_WIDTH = 1520;
 
-function statusTone(status: string): Tone {
-  if (status === "present") return "success";
-  if (status === "absent") return "high";
-  if (status === "late") return "warning";
-  return "neutral";
+/** Badge styles: every filter status, plus "active" which employee_status can be. */
+const BADGE_META: Record<string, { label: string; tone: Tone }> = {
+  ...STATUS_META,
+  active: { label: "Active", tone: "success" },
+};
+
+function statusMeta(status: string): { label: string; tone: Tone } | null {
+  const slug = normalizeStatus(status);
+  return Object.hasOwn(BADGE_META, slug) ? BADGE_META[slug] : null;
 }
 
+function statusTone(status: string): Tone {
+  const slug = normalizeStatus(status);
+  if (slug === "late") return "warning";
+  return statusMeta(slug)?.tone ?? "neutral";
+}
+
+/** One status pill, shown as the response sends it; "—" when empty. */
+function StatusBadge({ value }: { value: string | null | undefined }) {
+  const status = normalizeStatus(value);
+  if (!status) return <Cell>—</Cell>;
+  return (
+    <Badge tone={statusTone(status)} dot>
+      {statusLabel(status)}
+    </Badge>
+  );
+}
+
+/** Known statuses get their label; anything else is shown as sent. */
 function statusLabel(status: string): string {
-  if (status in STATUS_LABELS) return STATUS_LABELS[status as keyof typeof STATUS_LABELS];
-  return status.replace(/_/g, " ");
+  return statusMeta(status)?.label ?? status.replace(/_/g, " ");
 }
 
 /** attendance-2026-04-21.dat (or .csv) for the picked calendar day. */
@@ -126,7 +159,6 @@ export function AttendanceView() {
   /** Checked employee ids. Cleared when the day or the fetched status changes. */
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const closePreview = useCallback(() => setPreview(null), []);
-  const roster = useAllEmployees();
   const { items: departmentCatalog } = useDepartments();
   const { items: designationCatalog } = useDesignations();
   const timestamp = useMemo(() => toRegisterTimestamp(date), [date]);
@@ -155,40 +187,23 @@ export function AttendanceView() {
     [register.data],
   );
   const records = useMemo(() => snapshot?.records ?? [], [snapshot]);
-  const enrollmentPhotos = useMemo(() => {
-    const photos = new Map<number, string>();
-    for (const employee of roster.data?.items ?? []) {
-      const id = Number(employee.id);
-      if (Number.isFinite(id) && employee.photoPath) photos.set(id, employee.photoPath);
-    }
-    return photos;
-  }, [roster.data]);
-  /** Employee and attendance codes by employee id, from the roster. */
-  const rosterCodes = useMemo(() => {
-    const codes = new Map<number, EmployeeCodes>();
-    for (const employee of roster.data?.items ?? []) {
-      const id = Number(employee.id);
-      if (Number.isFinite(id)) {
-        codes.set(id, { employeeCode: employee.employeeCode, attendanceCode: employee.attendanceCode });
-      }
-    }
-    return codes;
-  }, [roster.data]);
+  /** Codes come from each record's attendance_id, so no roster request is needed. */
   const codesFor = useCallback(
-    (record: AttendanceRecord) => rosterCodes.get(record.employee_id) ?? NO_CODES,
-    [rosterCodes],
+    (record: AttendanceRecord) => codesFromAttendanceId(record.attendance_id),
+    [],
   );
-  const imageFor = useCallback(
-    (record: AttendanceRecord) => record.image_path ?? enrollmentPhotos.get(record.employee_id) ?? null,
-    [enrollmentPhotos],
-  );
+  const imageFor = useCallback((record: AttendanceRecord) => record.image_path ?? null, []);
   const openPhoto = useCallback(
     (record: AttendanceRecord) => {
-      const imagePath = record.image_path ?? enrollmentPhotos.get(record.employee_id) ?? null;
+      const imagePath = record.image_path ?? null;
       if (!imagePath) return;
       const checkIn = formatRecordTime(record.check_in);
       const dayLabel = formatDate(date);
-      const flagged = record.status === "absent" || record.is_late || record.is_early_departure;
+      const flagged =
+        FLAGGED_STATUSES.has(normalizeStatus(record.status)) ||
+        FLAGGED_STATUSES.has(normalizeStatus(record.employee_status)) ||
+        record.is_late ||
+        record.is_early_departure;
       setPreview({
         name: record.name,
         imagePath,
@@ -198,7 +213,7 @@ export function AttendanceView() {
         tone: flagged ? "warning" : "success",
       });
     },
-    [date, enrollmentPhotos],
+    [date],
   );
   /** Every department and designation, not only the ones on this day's rows. */
   const departmentOptions = useMemo(
@@ -214,7 +229,7 @@ export function AttendanceView() {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const matching = records.filter((record) => {
-      if (statusFilter === "blacklisted" && !isBlacklistedRecord(record)) return false;
+      if (!matchesStatusFilter(record, statusFilter)) return false;
       if (!matchesFacets(record, facets)) return false;
       if (!query) return true;
       const codes = codesFor(record);
@@ -226,6 +241,7 @@ export function AttendanceView() {
         record.designation,
         record.department,
         record.status,
+        record.employee_status,
       ]
         .filter(Boolean)
         .join(" ")
@@ -618,6 +634,7 @@ function RecordTable({
           <span>Check out</span>
           <span>Hours</span>
           <span>Status</span>
+          <span>Emp status</span>
           <span>Late</span>
           <span>Early departure</span>
           <span aria-hidden />
@@ -675,9 +692,8 @@ function RecordTable({
             <Cell mono>{formatRecordTime(record.check_in)}</Cell>
             <Cell mono>{formatRecordTime(record.check_out)}</Cell>
             <Cell mono>{record.hours == null ? "—" : String(record.hours)}</Cell>
-            <Badge tone={statusTone(record.status)} dot>
-              {statusLabel(record.status)}
-            </Badge>
+            <StatusBadge value={record.status} />
+            <StatusBadge value={record.employee_status} />
             <Cell>{yesNo(record.is_late)}</Cell>
             <Cell>{yesNo(record.is_early_departure)}</Cell>
             <ActivityLink employeeId={record.employee_id} name={record.name} day={day} />
@@ -752,9 +768,11 @@ function RecordCards({
                 {record.employee_id}
               </div>
             </div>
-            <Badge tone={statusTone(record.status)} dot>
-              {statusLabel(record.status)}
-            </Badge>
+            <StatusBadge value={record.status} />
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
+            <span style={{ color: "var(--text-faint)" }}>Employee status</span>
+            <StatusBadge value={record.employee_status} />
           </div>
           <Field label="Employee code" value={orDash(codesFor(record).employeeCode)} />
           <Field label="Attendance code" value={orDash(codesFor(record).attendanceCode)} />

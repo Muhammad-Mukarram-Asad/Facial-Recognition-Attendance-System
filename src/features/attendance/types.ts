@@ -11,6 +11,8 @@ export const attendanceRegisterSchema = z.object({
     records: z.array(
       z.object({
         employee_id: z.number(),
+        /** HR AttendanceID from the employee master, "<Att. code>-<Emp code>" (e.g. "00010056-A-00056"); see codesFromAttendanceId. */
+        attendance_id: z.string().nullable().optional(),
         name: z.string(),
         designation: z.string().nullable(),
         department: z.string().nullable(),
@@ -36,17 +38,28 @@ export const attendanceRegisterSchema = z.object({
 export type AttendanceRegister = z.infer<typeof attendanceRegisterSchema>["data"];
 export type AttendanceRecord = AttendanceRegister["records"][number];
 
-/**
- * Employee and attendance codes for a register row. attendance-full doesn't
- * send them, so they come from the employee roster (GET /employees/full),
- * matched on employee_id. "" when the roster has no match.
- */
+/** Employee and attendance codes for a register row; "" when unknown. */
 export interface EmployeeCodes {
   employeeCode: string;
   attendanceCode: string;
 }
 
 export const NO_CODES: EmployeeCodes = { employeeCode: "", attendanceCode: "" };
+
+/**
+ * Splits a record's attendance_id ("<attendance code>-<employee code>") at
+ * the first "-". Without a "-" the whole value is the attendance code.
+ */
+export function codesFromAttendanceId(attendanceId: string | null | undefined): EmployeeCodes {
+  const value = attendanceId?.trim();
+  if (!value) return NO_CODES;
+  const dash = value.indexOf("-");
+  if (dash < 0) return { attendanceCode: value, employeeCode: "" };
+  return {
+    attendanceCode: value.slice(0, dash).trim(),
+    employeeCode: value.slice(dash + 1).trim(),
+  };
+}
 
 /**
  * Calendar day the user picked, with the current UTC clock and a +05:00 offset.

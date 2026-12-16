@@ -141,8 +141,6 @@ export type EmployeeInput = z.infer<typeof employeeInputSchema>;
  * employee codes, and `hire_date`.
  */
 export interface EmployeeWritePayload {
-  /** Workforce primary key. Sent as an integer on update. */
-  id?: number;
   /** Create only — name and both codes are locked on edit. */
   employee_code?: string;
   attendance_code?: string;
@@ -171,16 +169,24 @@ export interface EmployeeWritePayload {
 }
 
 /**
- * The real backend's employee record shape (GET/POST/PUT response),
- * confirmed against actual list/detail responses. Optional because the
- * exact envelope isn't fully pinned down — fields may be missing rather
- * than present-but-empty.
+ * The backend's employee record. GET /employees/full sends the lean shape:
+ *   { id, full_name, employee_code, attendance_code, id_card_no,
+ *     department, designation, shift: "08:00-17:00", employment_status }
+ * Detail / list / write responses send the long shape (ids, *_name,
+ * shift_*_time, is_active, ...). Every non-core field is optional so one
+ * mapper (toEmployee) handles both.
  */
 export interface RealEmployeeRecord {
   id?: number | string;
   employee_code: string;
   attendance_code: string;
   full_name: string;
+  /** Lean (/full): department name. */
+  department?: string | null;
+  /** Lean (/full): designation name. */
+  designation?: string | null;
+  /** Lean (/full): "HH:MM-HH:MM", 24-hour. */
+  shift?: string | null;
   hire_date?: string | null;
   phone?: string | null;
   job_title?: string | null;
@@ -196,10 +202,11 @@ export interface RealEmployeeRecord {
   employment_status?: string | null;
   blacklist_reason?: string | null;
   is_active?: boolean;
+  /** Not in the lean /full shape; kept for the records that still send it. */
   photo_path?: string | null;
   has_face_embedding?: boolean;
   created_at?: string;
-  id_card_no?: string;
+  id_card_no?: string | null;
 }
 
 /**
@@ -229,8 +236,19 @@ function toDateInput(value: string | null | undefined): string {
   return "";
 }
 
+/** "08:00-17:00" (lean /full `shift`) → start and end clock times. */
+function splitShift(value: string | null | undefined): { start: string; end: string } {
+  const [start, end] = (value ?? "").split("-");
+  const shiftStart = clockTime(start);
+  const shiftEnd = clockTime(end);
+  return shiftStart && shiftEnd ? { start: shiftStart, end: shiftEnd } : { start: "", end: "" };
+}
+
 export function toEmployee(record: RealEmployeeRecord): Employee {
   const fullName = record.full_name?.trim();
+  const shift = splitShift(record.shift);
+  const shiftStart = clockTime(record.shift_start_time);
+  const shiftEnd = clockTime(record.shift_end_time);
   return {
     id: String(record.id ?? record.employee_code),
     employeeCode: record.employee_code,
@@ -238,17 +256,21 @@ export function toEmployee(record: RealEmployeeRecord): Employee {
     fullName,
     name: fullName,
     designation:
-      record.job_title?.trim() || record.designation_name?.trim() || "",
+      record.job_title?.trim() ||
+      record.designation_name?.trim() ||
+      record.designation?.trim() ||
+      "",
     designationId: record.designation_id ?? null,
     department:
       record.department_name?.trim() ||
+      record.department?.trim() ||
       (record.department_id != null ? `Dept #${record.department_id}` : ""),
     departmentId: record.department_id ?? null,
     division: record.division?.trim() ?? "",
     // shift: record.shift_id != null ? `Shift #${record.shift_id}` : "",
     // shiftId: record.shift_id ?? null,
-    shiftStart: clockTime(record.shift_start_time),
-    shiftEnd: clockTime(record.shift_end_time),
+    shiftStart: shiftStart && shiftEnd ? shiftStart : shift.start,
+    shiftEnd: shiftStart && shiftEnd ? shiftEnd : shift.end,
     employmentStatus:
       record.employment_status ?? (record.is_active ? "active" : "inactive"),
     // Missing means the backend didn't say; only an explicit false is inactive.

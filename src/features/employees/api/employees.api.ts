@@ -102,7 +102,8 @@ export const employeesApi = {
   },
 
   // PUT /api/v1/employees/{id} — plain JSON. `id` is the integer primary
-  // key, both in the path and in the body. Doesn't re-send the photo.
+  // key, sent in the path only (an `id` in the body fails validation).
+  // Doesn't re-send the photo.
   update: async (
     id: number,
     input: EmployeeWritePayload,
@@ -112,7 +113,7 @@ export const employeesApi = {
     }
     const { data } = await apiClient.put<EmployeeDetailResponse>(
       `${EMPLOYEES_API_URL}/${id}`,
-      { ...input, id },
+      input,
     );
     return toEmployee(data.data);
   },
