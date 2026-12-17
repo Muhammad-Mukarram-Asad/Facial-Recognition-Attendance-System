@@ -1,9 +1,9 @@
 # FaceTrack Frontend — Project Documentation
 
-**Document version:** 1.0  
+**Document version:** 1.1  
 **Project:** FaceTrack — Attendance Intelligence System (`facial-recognition`)  
-**Coverage period:** 15 September 2026 → 29 November 2026  
-**Last updated:** 29 November 2026  
+**Coverage period:** 15 September 2026 → 17 December 2026  
+**Last updated:** 17 December 2026  
 **Maintained by:** Muhammad Mukarram Asad  
 **Status:** Active development
 
@@ -14,6 +14,7 @@
 | Version | Date       | Author        | Summary                                                                                    |
 | ------- | ---------- | ------------- | ------------------------------------------------------------------------------------------ |
 | 1.0     | 2026-11-29 | Mukarram Asad | First project documentation: all work from the first commit to the RBAC and `/me` release |
+| 1.1     | 2026-12-17 | Mukarram Asad | Employee activity page, VIP alerts with sound, CSV export, inactive status display, faster employee directory |
 
 ---
 
@@ -27,7 +28,7 @@
 6. [Modules](#6-modules)
 7. [API summary](#7-api-summary)
 8. [Roles & permissions (RBAC)](#8-roles--permissions-rbac)
-9. [Development timeline (Sep 15 – Nov 29, 2026)](#9-development-timeline-sep-15--nov-29-2026)
+9. [Development timeline (Sep 15 – Dec 17, 2026)](#9-development-timeline-sep-15--dec-17-2026)
 10. [Testing checklist](#10-testing-checklist)
 11. [Known limitations](#11-known-limitations)
 12. [Key files](#12-key-files)
@@ -44,7 +45,10 @@ employees; this console shows who came in, keeps the employee roster, and export
 
 - **Dashboard** — see one day's numbers (present, absent, late, strangers, blacklisted, total, enrolled),
   the live gate feed, and a chart of check-ins per hour.
-- **Attendance records** — see one day's register, filter it, and export it as a DAT file for TIS / payroll.
+- **Attendance records** — see one day's register, filter it, and export it as a DAT file for TIS / payroll
+  or as a CSV file.
+- **Employee activity** — see every entry and exit one employee made on a day.
+- **VIP alerts** — a popup and a chime on any page when a VIP enters or leaves.
 - **Employees** — add employees with a face photo, edit them, blacklist them, or remove them.
 - **Users** — super admins create and manage login accounts and their roles.
 - **My profile** — every user can see their profile, change their name or email, and change their password.
@@ -73,6 +77,7 @@ The exact abilities come from the permissions on the user's role (see [section 8
 | **Zod**                      | Checking every API response and form         |
 | **event-source-polyfill**    | Live gate stream with an Authorization header |
 | **Sonner**                   | Toasts                                       |
+| **Papa Parse**               | CSV export                                   |
 | **Lucide**                   | Icons                                        |
 
 ---
@@ -113,7 +118,7 @@ src/
 │   ├── (auth)/sign-in/          Sign-in screen
 │   └── (console)/               Signed-in screens (sidebar + topbar)
 │       ├── dashboard/
-│       ├── attendance-records/
+│       ├── attendance-records/  Register + /[employeeId] activity
 │       ├── employees/           Add employee
 │       ├── employee-profile/    Directory + /[employeeId] record
 │       └── users/
@@ -121,8 +126,8 @@ src/
 ├── features/
 │   ├── auth/          Sign-in, session, permission checks
 │   ├── account/       My profile (/me)
-│   ├── dashboard/     Stats, live gate, check-in chart
-│   ├── attendance/    Daily register + DAT export
+│   ├── dashboard/     Stats, live gate, check-in chart, VIP alerts
+│   ├── attendance/    Daily register, employee activity, DAT / CSV export
 │   ├── employees/     Employee form, record, blacklist
 │   ├── profile/       Employee directory
 │   ├── users/         Login accounts
@@ -159,6 +164,7 @@ src/
 | `/`                            | Redirects to `/dashboard` | Signed in                     |
 | `/dashboard`                   | Dashboard                 | Signed in                     |
 | `/attendance-records`          | Daily attendance register | Signed in                     |
+| `/attendance-records/[id]`     | Employee activity         | Signed in                     |
 | `/employees`                   | Add employee              | `employee.create`             |
 | `/employee-profile`            | Employee directory        | Signed in                     |
 | `/employee-profile/[id]`       | Employee record           | Signed in (edit needs `employee.update`) |
@@ -186,19 +192,36 @@ directly shows "You don't have access to this page".
   - Unknown people (strangers) have employee id `0`. VIP arrivals get a red-tinted tile.
   - Shows 12 events on desktop (4 columns), 9 on smaller screens.
   - Clicking a photo opens it large with name, entry/exit, gate, and time.
+- **(15 Dec 2026)** **VIP alerts**: when a VIP enters or leaves, a popup shows their photo, name, IN / OUT,
+  gate, and time. It works on every console page, not only the dashboard.
+  - The popup stays for 15 seconds or until closed. Each gate event is announced once.
+  - A short chime plays too: rising for an entry, falling for an exit, at most one every 2 seconds.
+  - The speaker button in the top bar mutes the chime. The choice is remembered in that browser.
 - **Check-in times**: employee arrivals in the last 24 hours, counted per hour, with the busiest hour named.
 
 ### 6.3 Attendance records
 
 - One day's register from `GET /attendance/attendance-full`.
-- **Status tabs**: All, Present, Absent, Blacklisted.
+- **Status tabs**: All, Present, Absent, Inactive, VIP, Blacklisted.
 - **Filters**: department and designation (full lists from the catalogs, plus any names found only in that
   day's rows). **Clear** resets them.
 - **Sort**: name A–Z (default), name Z–A, ID low–high, ID high–low.
 - **Search** over the loaded rows. Late and early departure are columns, not filters.
-- Each row shows the employee's photo (gate capture, else enrollment photo, else initials). Clicking opens it.
+- Each row shows the photo sent with the record (`image_path`), else initials. Clicking a photo opens it.
 - **Export DAT** (`GET /attendance/generate-dat`) downloads `attendance-YYYY-MM-DD.dat`: one fixed-width line
   per check-in (`0001`) and check-out (`0002`) for present employees. If nobody was present, an error shows.
+- **(15 Dec 2026)** **Export CSV** downloads `attendance-YYYY-MM-DD.csv` with the register's columns plus the
+  employee and attendance codes. It is built in the browser.
+  - Tick rows to export only those. With nothing ticked, every row matching the search and filters is exported.
+  - The header checkbox ticks every matching row on all pages. Changing the day or status tab clears the ticks.
+- **(15 Dec 2026)** Employee code and attendance code are shown on each row and can be searched.
+- **(15 Dec 2026)** Clicking a name or the history icon opens the
+  [employee activity](#69-employee-activity) page for that day.
+- **(16 Dec 2026)** Added the Inactive and VIP tabs and an **Emp status** column (active, inactive, VIP,
+  blacklisted) next to the daily status. These tabs match either status.
+- **(16 Dec 2026)** The codes come from each record's `attendance_id` (`<attendance code>-<employee code>`), so
+  this page no longer loads the employee roster.
+- **(16 Dec 2026)** A spinner shows on the clicked row until the activity page opens.
 
 ### 6.4 Add employee
 
@@ -220,7 +243,17 @@ directly shows "You don't have access to this page".
 - **Status tabs**: All, Active, Inactive, Blacklisted, VIP.
 - **Filters**: department, designation. **Sort**: name or employee code, either direction.
 - **Search**: name, code, CNIC, phone, designation, department.
-- 50 rows per page. Each row shows the enrollment photo or initials.
+- 100 rows per page. Each row shows the enrollment photo or initials.
+- **(15 Dec 2026)** Inactive or blacklisted rows are greyed out. An employee who is both gets a red row, the
+  status "Blacklisted + Inactive", and appears under both tabs.
+- **(16 Dec 2026)** Department and designation filters match by name, because `GET /employees/full` now sends
+  names instead of ids. The lists also include names found only on the roster.
+- **(16 Dec 2026)** **Faster loading**: the roster is saved for the browser session, so a reload shows
+  it at once and refreshes it in the background.
+  - Hovering, focusing, or touching **Employees** in the sidebar starts loading it early.
+  - A copy less than 30 seconds old is used as it is. If a refresh fails, the saved list stays on screen.
+  - **(17 Dec 2026)** The saved copy is kept in `sessionStorage` instead of `localStorage`. It is removed on
+    sign-out, when the two-hour session ends, and when the tab closes.
 
 **Record** (`/employee-profile/[id]`)
 
@@ -232,6 +265,9 @@ directly shows "You don't have access to this page".
   - Other fields changed too → `PUT /employees/{id}` with `blacklist_reason` in the body.
   - Moving off Blacklisted clears the reason.
 - A blacklisted employee's record shows a red notice with the reason.
+- **(15 Dec 2026)** An employee who is only inactive gets a grey "This employee is inactive" notice.
+- **(17 Dec 2026)** If a blacklisted employee is also inactive, the notice stays red and keeps the reason, but
+  its heading reads "This employee is inactive".
 - **Delete** is a soft delete (`DELETE /employees/{id}`); deleted employees leave the directory.
 - Without `employee.update` the record and face photo are view-only. Delete needs `employee.delete`.
 
@@ -263,6 +299,24 @@ directly shows "You don't have access to this page".
     theme and white lettering in the dark theme.
 - **(29 Nov 2026)** In the mobile drawer, the "Attendance System" name is smaller, can wrap, and leaves
   space for the close button so they no longer overlap.
+- **(15 Dec 2026)** The top bar has a speaker button that mutes the VIP chime, and a back button on the
+  employee activity page that returns to the register.
+
+### 6.9 Employee activity
+
+Added 15 Dec 2026. Opens from a row on [attendance records](#63-attendance-records)
+(`/attendance-records/[id]?day=YYYY-MM-DD`).
+
+- Every entry and exit one employee made on a day, oldest first, from `GET /attendance/activity/{employee_id}`.
+- **Header**: enrollment photo or initials, name, ID, attendance ID, and employee status.
+- **Day picker**: the day is kept in the URL, so a refresh or a shared link opens the same log. A missing,
+  invalid, or future day opens today.
+- **Summary**: first in, last out, number of ins / outs, and time inside.
+  - Time inside adds up each entry to the next exit. A repeated entry or an exit without an entry is ignored.
+  - If the last event is an entry, the tile says "Last event was an entry".
+- **Filters**: All / In / Out, and gate. They run in the browser and do not change the summary.
+- Each event shows the time with seconds, gate, camera, match %, and the gate photo. Clicking the photo opens it.
+- An unknown or deleted employee shows "That employee could not be found".
 
 ---
 
@@ -287,6 +341,7 @@ All paths are under the API base (`…/api/v1`).
 | GET    | `/attendance/events`            | Last 24 hours of gate events          |
 | GET    | `/attendance/stream`            | Live gate events (SSE)                |
 | GET    | `/attendance/attendance-full`   | One day's register                    |
+| GET    | `/attendance/activity/{employee_id}` | One employee's entries and exits (`timestamp_from`, `timestamp_to`) |
 | GET    | `/attendance/generate-dat`      | DAT export for TIS / payroll          |
 
 ### Employees & catalogs
@@ -296,7 +351,7 @@ All paths are under the API base (`…/api/v1`).
 | GET    | `/employees/full`                     | Whole roster (directory)             |
 | GET    | `/employees/{id}`                     | One employee                         |
 | POST   | `/employees`                          | Create (with face photo)             |
-| PUT    | `/employees/{id}`                     | Update                               |
+| PUT    | `/employees/{id}`                     | Update (id in the path only, not in the body) |
 | PUT    | `/employees/{id}/status/{slug}`       | Change status (+ `blacklist_reason`) |
 | DELETE | `/employees/{id}`                     | Soft delete                          |
 | GET    | `/departments/full`, `/designations/full` | Picker and filter lists          |
@@ -340,7 +395,7 @@ role can't do. **The backend still checks every request.**
 
 ---
 
-## 9. Development timeline (Sep 15 – Nov 29, 2026)
+## 9. Development timeline (Sep 15 – Dec 17, 2026)
 
 ### Week 1 — Sep 15–18 | Project setup and static UI
 
@@ -402,6 +457,19 @@ role can't do. **The backend still checks every request.**
 | Nov 26 | My profile (`/me`, change password); blacklist reason; CNIC field; directory and attendance filters and sort; logo for light surfaces |
 | Nov 29 | Mobile drawer: app name no longer overlaps the close button              |
 
+### Week 8 — Dec 15–17 | VIP alerts, employee activity, and faster loading
+
+| Date   | Deliverable                                                              |
+| ------ | ------------------------------------------------------------------------ |
+| Dec 15 | VIP entry / exit popup and chime, with a mute button in the top bar      |
+| Dec 15 | Employee activity page; row selection, CSV export, and employee / attendance codes on the register |
+| Dec 15 | Inactive and "Blacklisted + Inactive" display in the directory and employee record |
+| Dec 16 | Shorter `/employees/full` response; roster saved in the browser and loaded early from the sidebar; 100 rows per page |
+| Dec 16 | Register: Inactive and VIP tabs, employee status column, codes from `attendance_id`; employee update no longer sends `id` in the body |
+| Dec 16 | Enrollment photo on the activity page; spinner on the clicked register row |
+| Dec 17 | Saved roster moved to `sessionStorage`; status pills on the register fit their text |
+| Dec 17 | Notice heading for employees who are both blacklisted and inactive       |
+
 ---
 
 ## 10. Testing checklist
@@ -416,12 +484,24 @@ role can't do. **The backend still checks every request.**
 - [ ] Stats change when another day is picked.
 - [ ] Live pill shows Live; new gate events appear without reload.
 - [ ] Clicking a gate photo opens it large.
+- [ ] A VIP entry or exit shows the popup once, on any page, and plays the chime.
+- [ ] The speaker button mutes the chime, and the choice stays after a reload.
 
 **Attendance records**
 
 - [ ] Status tabs, department / designation filters, sort, and search all narrow the list.
 - [ ] Clear resets department and designation.
 - [ ] Export DAT downloads `attendance-YYYY-MM-DD.dat`; a day with nobody present shows an error.
+- [ ] Export CSV downloads only the ticked rows, or every matching row when none are ticked.
+- [ ] Changing the day or status tab clears the ticked rows.
+- [ ] The Inactive, VIP, and Blacklisted tabs show the right rows.
+
+**Employee activity**
+
+- [ ] Clicking a name on the register opens that employee's log for the same day.
+- [ ] Changing the day updates the URL; a refresh keeps the day.
+- [ ] In / Out and gate filters narrow the list; the summary stays the same.
+- [ ] An unknown employee id shows "That employee could not be found".
 
 **Employees**
 
@@ -432,6 +512,9 @@ role can't do. **The backend still checks every request.**
 - [ ] A blacklisted record shows the reason notice.
 - [ ] Name, codes, joining date, and an existing CNIC can't be edited.
 - [ ] Directory status tabs, filters, sort, and search work.
+- [ ] Inactive and blacklisted rows are greyed out in the directory.
+- [ ] An inactive employee's record shows the inactive notice.
+- [ ] Reloading the directory shows the list at once; signing out or closing the tab removes the saved copy.
 
 **RBAC**
 
@@ -461,8 +544,12 @@ role can't do. **The backend still checks every request.**
 | Area                 | Limitation                                                                                       |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
 | Permissions          | Checked in the browser for showing / hiding UI. The backend is the real gate.                    |
-| Attendance           | The Blacklisted tab, department / designation filters, sort, and search run on the loaded day in the browser. |
+| Attendance           | The Inactive, VIP, and Blacklisted tabs, department / designation filters, sort, and search run on the loaded day in the browser. |
 | Directory            | Loads the whole roster and filters it in the browser; may get slow with a very large roster.     |
+| Directory — saved copy | The roster, including CNIC, is kept in the tab's `sessionStorage` until sign-out, session expiry, or the tab closes. Each tab has its own copy, so signing out in one tab clears another tab's copy only on its next request, reload, or expiry. |
+| Directory — missing fields | `GET /employees/full` does not list `is_active` or phone in its short response, so "Blacklisted + Inactive" rows and phone search only work if the backend sends them. |
+| Employee activity    | The summary and filters are worked out in the browser from the loaded day, so a stay that crosses midnight is not counted in full. |
+| VIP chime            | Browsers block sound until the first click, tap, or key press. Until then only the popup shows.  |
 | Users — role picker  | Roles come from the users on the loaded page; if none, it falls back to superadmin (1) and viewer (2). |
 | Users — password     | An admin can't reset another user's password from the Users page.                                |
 | Session              | Fixed two hours from sign-in; there is no refresh token.                                         |
@@ -483,11 +570,18 @@ role can't do. **The backend still checks every request.**
 | `src/features/auth/hooks/useSession.ts`                  | Session and sign-out                         |
 | `src/features/dashboard/components/DashboardView.tsx`    | Dashboard screen                             |
 | `src/features/dashboard/api/attendance-stream.api.ts`    | Gate events and live stream                  |
+| `src/features/dashboard/components/VipEventToast.tsx`    | VIP entry / exit popup                       |
+| `src/features/dashboard/lib/vipSound.ts`                 | VIP chime and mute setting                   |
 | `src/features/attendance/components/AttendanceView.tsx`  | Attendance register                          |
 | `src/features/attendance/lib/registerView.ts`            | Register filters and sort                    |
+| `src/features/attendance/lib/exportCsv.ts`               | CSV export                                   |
+| `src/features/attendance/components/EmployeeActivityView.tsx` | Employee activity page                  |
+| `src/features/attendance/lib/activityView.ts`            | Activity filters and time-inside summary     |
 | `src/features/employees/components/EmployeeForm.tsx`     | Add / edit employee form                     |
 | `src/features/employees/components/BlacklistReasonModal.tsx` | Blacklist reason popup                   |
 | `src/features/employees/api/employees.api.ts`            | Employee API calls                           |
+| `src/features/employees/lib/rosterCache.ts`              | Saved roster copy in the browser             |
+| `src/features/employees/lib/employmentStatus.ts`         | Status labels and directory row colours      |
 | `src/features/profile/components/ProfileDirectory.tsx`   | Employee directory                           |
 | `src/features/profile/lib/directoryView.ts`              | Directory filters and sort                   |
 | `src/features/users/components/UsersView.tsx`            | Users screen                                 |
@@ -504,6 +598,6 @@ role can't do. **The backend still checks every request.**
 - Add the change to its module in [section 6](#6-modules), with a date like **(29 Nov 2026)** for changes
   to existing behaviour.
 - New endpoint → [section 7](#7-api-summary). New permission → [section 8](#8-roles--permissions-rbac).
-- Add a row to the [timeline](#9-development-timeline-sep-15--nov-29-2026), and test items to
+- Add a row to the [timeline](#9-development-timeline-sep-15--dec-17-2026), and test items to
   [section 10](#10-testing-checklist).
 - Keep it short and plain.

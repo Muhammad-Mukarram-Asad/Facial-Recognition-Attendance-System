@@ -32,7 +32,7 @@ const DIRECTORY_FRESH_MS = 30_000;
 /**
  * Shared by useAllEmployees and the sidebar prefetch so both read and fill
  * the same cache entry. The active roster (not includeDeleted) is also kept
- * in localStorage per user: it is shown at once on a reload while
+ * in sessionStorage per user: it is shown at once on a reload while
  * GET /employees/full refreshes it in the background.
  */
 function employeeDirectoryQuery(

@@ -118,10 +118,13 @@ function statusTone(status: string): Tone {
 function StatusBadge({ value }: { value: string | null | undefined }) {
   const status = normalizeStatus(value);
   if (!status) return <Cell>—</Cell>;
+  // The span takes the grid cell's width, so the pill stays as wide as its text.
   return (
-    <Badge tone={statusTone(status)} dot>
-      {statusLabel(status)}
-    </Badge>
+    <span>
+      <Badge tone={statusTone(status)} dot>
+        {statusLabel(status)}
+      </Badge>
+    </span>
   );
 }
 
